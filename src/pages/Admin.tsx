@@ -31,6 +31,7 @@ export default function Admin() {
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [activeTab, setActiveTab] = useState(searchParams.get("tab") || "analytics");
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [analyticsOrders, setAnalyticsOrders] = useState<any[]>([]);
 
   // Stats for cards
   const [statsData, setStatsData] = useState({ totalUsers: 0, admins: 0, sellers: 0, pendingApps: 0, auditCount: 0, failedLogins: 0, ordersCount: 0 });
@@ -82,6 +83,14 @@ export default function Admin() {
       });
     };
     fetchStats();
+    const fetchOrders = async () => {
+      const { data } = await supabase
+        .from("orders")
+        .select(`id, user_id, total, status, created_at, shipping_address, payment_proof_url, order_items (id, product_name, product_price, quantity)`)
+        .order("created_at", { ascending: false });
+      setAnalyticsOrders((data || []).map((o: any) => ({ ...o, total: Number(o.total) })));
+    };
+    fetchOrders();
   }, [isAdmin]);
 
   if (loading || checkingAccess) {
@@ -194,7 +203,7 @@ export default function Admin() {
           </TabsList>
 
           <TabsContent value="analytics">
-            <OrderAnalytics orders={[]} onStatusFilter={(status) => { setStatusFilter(status); setActiveTab("orders"); }} />
+            <OrderAnalytics orders={analyticsOrders} onStatusFilter={(status) => { setStatusFilter(status); setActiveTab("orders"); }} />
           </TabsContent>
 
           <TabsContent value="applications">

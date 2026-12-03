@@ -292,6 +292,10 @@ export default function Orders() {
                             <span className="hidden sm:inline">View Details</span>
                             <span className="sm:hidden">View</span>
                           </Button>
+                          <Button variant="outline" size="sm" onClick={() => navigate(`/orders/${order.id}/track`)}>
+                            <Truck className="h-4 w-4 mr-1" />
+                            Track
+                          </Button>
                           <OrderInvoice order={order} />
                           {order.status === "delivered" && order.order_items.some(
                             (item) => item.product_id && !reviewedProductIds.has(item.product_id)

@@ -21,6 +21,7 @@ const Checkout = lazy(() => import("./pages/Checkout"));
 const SellerDashboard = lazy(() => import("./pages/SellerDashboard"));
 const SellerApplication = lazy(() => import("./pages/SellerApplication"));
 const Admin = lazy(() => import("./pages/Admin"));
+const TrackOrder = lazy(() => import("./pages/TrackOrder"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Orders = lazy(() => import("./pages/Orders"));
@@ -70,6 +71,7 @@ const App = () => {
                       <Route path="/wishlist" element={<Wishlist />} />
                       <Route path="/profile" element={<Profile />} />
                       <Route path="/orders" element={<Orders />} />
+                      <Route path="/orders/:id/track" element={<TrackOrder />} />
                       <Route path="/loyalty" element={<Loyalty />} />
                       <Route path="/terms" element={<TermsAndConditions />} />
                       <Route path="/refund-policy" element={<RefundPolicy />} />

@@ -20,6 +20,7 @@ import { CustomerReports } from "@/components/admin/CustomerReports";
 import { AdminApplicationsTab } from "@/components/admin/AdminApplicationsTab";
 import { AdminOrdersTab } from "@/components/admin/AdminOrdersTab";
 import { AdminUsersTab } from "@/components/admin/AdminUsersTab";
+import { AdminActivityTab } from "@/components/admin/AdminActivityTab";
 import { AdminAuditTab } from "@/components/admin/AdminAuditTab";
 import { AdminProductsTab } from "@/components/admin/AdminProductsTab";
 
@@ -194,6 +195,9 @@ export default function Admin() {
             <TabsTrigger value="audit" className="flex items-center gap-1.5 text-xs sm:text-sm">
               <Activity className="h-4 w-4" /> Audit
             </TabsTrigger>
+            <TabsTrigger value="activity" className="flex items-center gap-1.5 text-xs sm:text-sm">
+              <Activity className="h-4 w-4" /> Activity
+            </TabsTrigger>
             <TabsTrigger value="security" className="flex items-center gap-1.5 text-xs sm:text-sm">
               <Key className="h-4 w-4" /> Security
             </TabsTrigger>
@@ -237,6 +241,10 @@ export default function Admin() {
 
           <TabsContent value="audit">
             <AdminAuditTab />
+          </TabsContent>
+
+          <TabsContent value="activity">
+            <AdminActivityTab />
           </TabsContent>
 
           <TabsContent value="security">

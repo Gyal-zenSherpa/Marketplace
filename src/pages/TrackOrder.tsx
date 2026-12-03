@@ -137,11 +137,11 @@ export default function TrackOrder() {
                 {order.order_items.map((it) => (
                   <div key={it.id} className="flex justify-between gap-4">
                     <span>{it.product_name} × {it.quantity}</span>
-                    <span>Rs. {formatNepaliPrice(Number(it.product_price) * it.quantity)}</span>
+                    <span>{formatNepaliPrice(Number(it.product_price) * it.quantity)}</span>
                   </div>
                 ))}
                 <div className="flex justify-between font-semibold border-t pt-2">
-                  <span>Total</span><span>Rs. {formatNepaliPrice(Number(order.total))}</span>
+                  <span>Total</span><span>{formatNepaliPrice(Number(order.total))}</span>
                 </div>
               </CardContent>
             </Card>

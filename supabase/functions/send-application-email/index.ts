@@ -97,7 +97,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const userEmail = userData.user.email;
-    console.log(`Sending email to: ${userEmail}`);
+    console.log('Sending application email');
 
     const isApproved = status === "approved";
     const subject = isApproved

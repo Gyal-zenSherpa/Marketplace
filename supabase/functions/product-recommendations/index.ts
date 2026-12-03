@@ -73,7 +73,7 @@ serve(async (req) => {
       });
     }
 
-    console.log('Generating recommendations based on:', userPreferences);
+    console.log('Generating recommendations');
 
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',

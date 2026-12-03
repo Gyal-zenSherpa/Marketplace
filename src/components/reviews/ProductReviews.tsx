@@ -176,7 +176,6 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
           rating,
           title: title || null,
           content: content || null,
-          is_verified_purchase: true,
           badges: selectedBadges,
         })
         .select()

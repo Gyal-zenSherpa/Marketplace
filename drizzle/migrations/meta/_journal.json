@@ -8,6 +8,13 @@
       "when": 1795957528762,
       "tag": "0000_tighten_review_media_and_commission_config",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796315154354,
+      "tag": "0001_harden_roles_loyalty_reviews_orders",
+      "breakpoints": true
     }
   ]
 }

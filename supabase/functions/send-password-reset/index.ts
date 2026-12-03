@@ -22,7 +22,7 @@ const ALLOWED_DOMAINS = [
 function isAllowedResetLink(link: string): boolean {
   try {
     const url = new URL(link);
-    return ALLOWED_DOMAINS.some(domain => link.startsWith(domain));
+    return url.protocol === 'https:' && ALLOWED_DOMAINS.some(domain => new URL(domain).host === url.host);
   } catch {
     return false;
   }
@@ -63,6 +63,11 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const { email, resetLink, userName }: PasswordResetRequest = await req.json();
+
+    const callerEmail = (claimsData.claims.email as string | undefined)?.toLowerCase();
+    if (!callerEmail || typeof email !== 'string' || email.trim().toLowerCase() !== callerEmail) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } });
+    }
 
     // Validate resetLink domain to prevent phishing
     if (!isAllowedResetLink(resetLink)) {

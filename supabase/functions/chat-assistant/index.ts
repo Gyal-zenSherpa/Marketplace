@@ -33,7 +33,8 @@ serve(async (req) => {
     const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       global: { headers: { Authorization: authHeader } }
     });
-    const { data: { user } } = await authClient.auth.getUser();
+    const token = authHeader.replace('Bearer ', '');
+    const { data: { user } } = await authClient.auth.getUser(token);
     if (!user) return json({ error: 'Sign in required' }, 401);
     const userId = user.id;
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);

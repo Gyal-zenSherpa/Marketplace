@@ -34,7 +34,7 @@ serve(async (req) => {
         const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
           global: { headers: { Authorization: authHeader } }
         });
-        const { data: { user } } = await authClient.auth.getUser();
+        const { data: { user } } = await authClient.auth.getUser(authHeader.replace('Bearer ', ''));
         userId = user?.id || null;
       } catch {
         // Continue without user context

@@ -34,7 +34,7 @@ Deno.serve(async (req: Request) => {
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    const { data: { user }, error: userError } = await userClient.auth.getUser();
+    const { data: { user }, error: userError } = await userClient.auth.getUser(authHeader.replace('Bearer ', ''));
     if (userError || !user) {
       return new Response(
         JSON.stringify({ error: "Unauthorized" }),

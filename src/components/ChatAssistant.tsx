@@ -4,6 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { Link } from "react-router-dom";
+
+type AccessState = "loading" | "signed-out" | "none" | "pending" | "rejected" | "approved";
 
 interface Message {
   role: "user" | "assistant";
@@ -18,6 +22,35 @@ export function ChatAssistant() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [access, setAccess] = useState<AccessState>("loading");
+  const [userId, setUserId] = useState<string | null>(null);
+
+  const loadAccess = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const uid = session?.user?.id ?? null;
+    setUserId(uid);
+    if (!uid) { setAccess("signed-out"); return; }
+    const [{ data: row }, { data: isAdmin }] = await Promise.all([
+      supabase.from("assistant_access").select("status").eq("user_id", uid).maybeSingle(),
+      supabase.rpc("has_role", { _user_id: uid, _role: "admin" }),
+    ]);
+    if (isAdmin) { setAccess("approved"); return; }
+    setAccess((row?.status as AccessState) ?? "none");
+  };
+
+  useEffect(() => {
+    if (isOpen) loadAccess();
+    const { data: sub } = supabase.auth.onAuthStateChange(() => { if (isOpen) loadAccess(); });
+    return () => sub.subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  const requestAccess = async () => {
+    if (!userId) return;
+    const { error } = await supabase.from("assistant_access").insert({ user_id: userId });
+    if (!error) setAccess("pending");
+  };
+
   const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat-assistant`;
 
   // Auto-scroll to bottom when messages change
@@ -31,7 +64,9 @@ export function ChatAssistant() {
   }, [messages]);
 
   const sendMessage = async () => {
-    if (!input.trim() || isLoading) return;
+    if (!input.trim() || isLoading || access !== "approved") return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { setAccess("signed-out"); return; }
 
     const userMessage: Message = { role: "user", content: input.trim() };
     setMessages(prev => [...prev, userMessage]);
@@ -45,11 +80,16 @@ export function ChatAssistant() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ messages: [...messages, userMessage] }),
       });
 
+      if (response.status === 403 || response.status === 401) {
+        setMessages(prev => prev.slice(0, -1));
+        await loadAccess();
+        return;
+      }
       if (!response.ok) {
         throw new Error("Failed to get response");
       }
@@ -201,14 +241,29 @@ export function ChatAssistant() {
         </ScrollArea>
 
         {/* Input */}
+        {access !== "approved" ? (
+          <div className="p-4 border-t border-border text-sm text-muted-foreground space-y-2">
+            {access === "loading" && <p>Checking access…</p>}
+            {access === "signed-out" && (
+              <p>Please <Link to="/auth" className="text-primary underline">sign in</Link> to chat with Gyal-Zeen.</p>
+            )}
+            {access === "none" && (
+              <>
+                <p>The assistant is available once an admin approves your access.</p>
+                <Button size="sm" onClick={requestAccess} className="gradient-hero text-primary-foreground">Request access</Button>
+              </>
+            )}
+            {access === "pending" && <p>Your request is waiting for admin approval.</p>}
+            {access === "rejected" && <p>Your request wasn't approved. Please contact support for help.</p>}
+          </div>
+        ) : (
         <div className="p-4 border-t border-border">
           <div className="flex gap-2">
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyPress}
-              placeholder="Ask about products..."
-              disabled={isLoading}
+                            disabled={isLoading}
               className="flex-1"
             />
             <Button
@@ -221,6 +276,7 @@ export function ChatAssistant() {
             </Button>
           </div>
         </div>
+        )}
       </div>
     </>
   );

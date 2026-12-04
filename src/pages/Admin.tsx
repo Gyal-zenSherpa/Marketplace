@@ -23,6 +23,7 @@ import { AdminUsersTab } from "@/components/admin/AdminUsersTab";
 import { AdminActivityTab } from "@/components/admin/AdminActivityTab";
 import { AdminAuditTab } from "@/components/admin/AdminAuditTab";
 import { AdminProductsTab } from "@/components/admin/AdminProductsTab";
+import { AdminAssistantAccessTab } from "@/components/admin/AdminAssistantAccessTab";
 
 export default function Admin() {
   const { user, loading } = useAuth();
@@ -204,6 +205,9 @@ export default function Admin() {
             <TabsTrigger value="reports" className="flex items-center gap-1.5 text-xs sm:text-sm">
               <MessageSquare className="h-4 w-4" /> Reports
             </TabsTrigger>
+            <TabsTrigger value="assistant" className="flex items-center gap-1.5 text-xs sm:text-sm">
+              <MessageSquare className="h-4 w-4" /> Assistant
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="analytics">
@@ -241,6 +245,10 @@ export default function Admin() {
 
           <TabsContent value="audit">
             <AdminAuditTab />
+          </TabsContent>
+
+          <TabsContent value="assistant">
+            <AdminAssistantAccessTab adminId={user?.id || ""} />
           </TabsContent>
 
           <TabsContent value="activity">

@@ -24,22 +24,25 @@ serve(async (req) => {
       throw new Error('Supabase configuration is missing');
     }
 
-    // Try to get authenticated user (optional)
+    // Require a signed-in user who an admin has approved
+    const json = (obj: unknown, status: number) => new Response(JSON.stringify(obj), {
+      status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
     const authHeader = req.headers.get('Authorization');
-    let userId = 'anonymous';
-    
-    if (authHeader) {
-      try {
-        const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-          global: { headers: { Authorization: authHeader } }
-        });
-        const { data: { user } } = await authClient.auth.getUser();
-        if (user) {
-          userId = user.id;
-        }
-      } catch (e) {
-        console.log('Auth check failed, continuing as anonymous');
-      }
+    if (!authHeader?.startsWith('Bearer ')) return json({ error: 'Sign in required' }, 401);
+    const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: { headers: { Authorization: authHeader } }
+    });
+    const { data: { user } } = await authClient.auth.getUser();
+    if (!user) return json({ error: 'Sign in required' }, 401);
+    const userId = user.id;
+    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    const [{ data: access }, { data: adminRole }] = await Promise.all([
+      admin.from('assistant_access').select('status').eq('user_id', userId).maybeSingle(),
+      admin.from('user_roles').select('role').eq('user_id', userId).eq('role', 'admin').maybeSingle(),
+    ]);
+    if (!adminRole && access?.status !== 'approved') {
+      return json({ error: 'Not approved', status: access?.status ?? 'none' }, 403);
     }
 
     console.log('User context:', userId);

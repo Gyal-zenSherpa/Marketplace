@@ -24,27 +24,8 @@ serve(async (req) => {
       throw new Error('Supabase configuration is missing');
     }
 
-    // Require a signed-in user who an admin has approved
-    const json = (obj: unknown, status: number) => new Response(JSON.stringify(obj), {
-      status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) return json({ error: 'Sign in required' }, 401);
-    const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      global: { headers: { Authorization: authHeader } }
-    });
-    const token = authHeader.replace('Bearer ', '');
-    const { data: { user } } = await authClient.auth.getUser(token);
-    if (!user) return json({ error: 'Sign in required' }, 401);
-    const userId = user.id;
-    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-    const [{ data: access }, { data: adminRole }] = await Promise.all([
-      admin.from('assistant_access').select('status').eq('user_id', userId).maybeSingle(),
-      admin.from('user_roles').select('role').eq('user_id', userId).eq('role', 'admin').maybeSingle(),
-    ]);
-    if (!adminRole && access?.status !== 'approved') {
-      return json({ error: 'Not approved', status: access?.status ?? 'none' }, 403);
-    }
+    // Open to everyone (shoppers, buyers and visitors) by owner's choice
+    const userId = 'public';
 
     console.log('User context:', userId);
 

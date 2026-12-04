@@ -22,7 +22,7 @@ export function ChatAssistant() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [access, setAccess] = useState<AccessState>("loading");
+  const [access, setAccess] = useState<AccessState>("approved");
   const [userId, setUserId] = useState<string | null>(null);
 
   const loadAccess = async () => {
@@ -39,9 +39,7 @@ export function ChatAssistant() {
   };
 
   useEffect(() => {
-    if (isOpen) loadAccess();
-    const { data: sub } = supabase.auth.onAuthStateChange(() => { if (isOpen) loadAccess(); });
-    return () => sub.subscription.unsubscribe();
+    
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -66,7 +64,6 @@ export function ChatAssistant() {
   const sendMessage = async () => {
     if (!input.trim() || isLoading || access !== "approved") return;
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) { setAccess("signed-out"); return; }
 
     const userMessage: Message = { role: "user", content: input.trim() };
     setMessages(prev => [...prev, userMessage]);
@@ -80,16 +77,11 @@ export function ChatAssistant() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
+          Authorization: `Bearer ${session?.access_token ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
         },
         body: JSON.stringify({ messages: [...messages, userMessage] }),
       });
 
-      if (response.status === 403 || response.status === 401) {
-        setMessages(prev => prev.slice(0, -1));
-        await loadAccess();
-        return;
-      }
       if (!response.ok) {
         throw new Error("Failed to get response");
       }

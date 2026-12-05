@@ -4,6 +4,6 @@
 - [x] Prevent shoppers changing purchase status or processed order items.
 - [x] Initialize starting loyalty securely once; test normal checkout writes and blocked forgery.
 - [x] Mark seven selected findings fixed; leave all other findings unchanged.
-- [ ] Public assistant reports (two): awaiting owner confirmation before changing explicitly requested public access.
+- [x] Public assistant reports (two): owner confirmed the assistant stays public; both findings left unchanged by owner's choice.
 - [ ] Product broadcast report: awaiting owner approval to restrict existing all-user announcements.
 - [ ] Sign-in lock report: awaiting owner approval to change the existing pre-sign-in lock display/flow.

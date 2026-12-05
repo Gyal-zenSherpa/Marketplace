@@ -6,12 +6,14 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
-
-type AccessState = "loading" | "signed-out" | "none" | "pending" | "rejected" | "approved";
+import { useCart } from "@/context/CartContext";
+import { Product } from "@/types/product";
+import { formatNepaliPrice } from "@/lib/formatNepali";
 
 interface Message {
   role: "user" | "assistant";
   content: string;
+  products?: Product[];
 }
 
 export function ChatAssistant() {
@@ -22,31 +24,19 @@ export function ChatAssistant() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [access, setAccess] = useState<AccessState>("approved");
-  const [userId, setUserId] = useState<string | null>(null);
+  const { addToCart } = useCart();
+  const busy = useRef(false);
 
-  const loadAccess = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const uid = session?.user?.id ?? null;
-    setUserId(uid);
-    if (!uid) { setAccess("signed-out"); return; }
-    const [{ data: row }, { data: isAdmin }] = await Promise.all([
-      supabase.from("assistant_access").select("status").eq("user_id", uid).maybeSingle(),
-      supabase.rpc("has_role", { _user_id: uid, _role: "admin" }),
-    ]);
-    if (isAdmin) { setAccess("approved"); return; }
-    setAccess((row?.status as AccessState) ?? "none");
-  };
-
-  useEffect(() => {
-    
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
-
-  const requestAccess = async () => {
-    if (!userId) return;
-    const { error } = await supabase.from("assistant_access").insert({ user_id: userId });
-    if (!error) setAccess("pending");
+  const addFreshProduct = async (id: string, quantity = 1) => {
+    const { data, error } = await supabase.from("products").select("*").eq("id", id).maybeSingle();
+    if (error || !data?.in_stock) throw new Error("That item is no longer available.");
+    const product: Product = {
+      id: data.id, name: data.name, brand: data.brand, category: data.category,
+      price: Number(data.price), description: data.description ?? "", image: data.image ?? "",
+      inStock: !!data.in_stock, rating: Number(data.rating ?? 0), reviews: data.reviews ?? 0,
+    };
+    addToCart(product, quantity);
+    return `${quantity} × ${product.name}`;
   };
 
   const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat-assistant`;
@@ -62,81 +52,67 @@ export function ChatAssistant() {
   }, [messages]);
 
   const sendMessage = async () => {
-    if (!input.trim() || isLoading || access !== "approved") return;
-    const { data: { session } } = await supabase.auth.getSession();
-
+    if (!input.trim() || busy.current) return;
+    busy.current = true;
     const userMessage: Message = { role: "user", content: input.trim() };
-    setMessages(prev => [...prev, userMessage]);
+    const history = [...messages, userMessage].slice(-50).map(m => ({
+      role: m.role,
+      content: (m.content + (m.products?.length ? "\nShown items in order: " + m.products.map(p => `${p.name} [${p.id}]`).join("; ") : "")).slice(0, 2000),
+    }));
+    setMessages(prev => [...prev, userMessage, { role: "assistant", content: "Checking the latest products…" }]);
     setInput("");
     setIsLoading(true);
-
-    let assistantContent = "";
-
+    const update = (message: Message) => setMessages(prev => [...prev.slice(0, -1), message]);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       const response = await fetch(CHAT_URL, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.access_token ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-        },
-        body: JSON.stringify({ messages: [...messages, userMessage] }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}` },
+        body: JSON.stringify({ messages: history }),
       });
-
       if (!response.ok) {
-        throw new Error("Failed to get response");
+        const failure = await response.json().catch(() => ({}));
+        throw new Error(failure.error || "The assistant is temporarily unavailable.");
       }
-
       const reader = response.body?.getReader();
+      if (!reader) throw new Error("No response received.");
       const decoder = new TextDecoder();
-
-      if (!reader) throw new Error("No reader available");
-
-      setMessages(prev => [...prev, { role: "assistant", content: "" }]);
-
       let buffer = "";
+      let finished = false;
+      const executed = new Set<string>();
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-
-        let newlineIndex: number;
-        while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
-          let line = buffer.slice(0, newlineIndex);
-          buffer = buffer.slice(newlineIndex + 1);
-
-          if (line.endsWith("\r")) line = line.slice(0, -1);
-          if (line.startsWith(":") || line.trim() === "") continue;
-          if (!line.startsWith("data: ")) continue;
-
-          const jsonStr = line.slice(6).trim();
-          if (jsonStr === "[DONE]") break;
-
-          try {
-            const parsed = JSON.parse(jsonStr);
-            const content = parsed.choices?.[0]?.delta?.content;
-            if (content) {
-              assistantContent += content;
-              setMessages(prev => {
-                const updated = [...prev];
-                updated[updated.length - 1] = { role: "assistant", content: assistantContent };
-                return updated;
-              });
+        buffer += decoder.decode(value, { stream: !done });
+        let end = buffer.indexOf("\n");
+        while (end >= 0) {
+          const line = buffer.slice(0, end).trim();
+          buffer = buffer.slice(end + 1);
+          if (line.startsWith("data: ")) {
+            const event = JSON.parse(line.slice(6));
+            if (event.type === "error") throw new Error(event.error);
+            if (event.type === "progress") update({ role: "assistant", content: event.content });
+            if (event.type === "result" && !finished) {
+              finished = true;
+              const additions: string[] = [];
+              const failures: string[] = [];
+              for (const action of event.cartActions ?? []) {
+                if (executed.has(action.productId) || !Number.isInteger(action.quantity) || action.quantity < 1 || action.quantity > 100) continue;
+                executed.add(action.productId);
+                try { additions.push(await addFreshProduct(action.productId, action.quantity)); }
+                catch { failures.push("An item could not be added; please try its Add to cart button."); }
+              }
+              update({ role: "assistant", content: [event.reply, additions.length ? "Added to your cart: " + additions.join(", ") + "." : "", ...failures].filter(Boolean).join("\n\n"), products: event.products });
             }
-          } catch {
-            // Skip invalid JSON
           }
+          end = buffer.indexOf("\n");
         }
+        if (done) break;
       }
+      if (!finished) throw new Error("The response was interrupted. Please try again.");
     } catch (error) {
-      console.error("Chat error:", error);
-      setMessages(prev => [
-        ...prev.slice(0, -1),
-        { role: "assistant", content: "Sorry, I encountered an error. Please try again." }
-      ]);
-    } finally {
-      setIsLoading(false);
-    }
+      setInput(userMessage.content);
+      update({ role: "assistant", content: error instanceof Error ? error.message : "Sorry, please try again." });
+    } finally { busy.current = false; setIsLoading(false); }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -149,7 +125,8 @@ export function ChatAssistant() {
   return (
     <>
       {/* Chat Toggle Button */}
-      <button
+      <Button
+        aria-label="Open shopping assistant"
         onClick={() => setIsOpen(true)}
         className={cn(
           "fixed bottom-6 right-6 z-50 h-14 w-14 rounded-full gradient-hero shadow-lg",
@@ -163,7 +140,7 @@ export function ChatAssistant() {
         <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-xs font-bold text-destructive-foreground">
           1
         </span>
-      </button>
+      </Button>
 
       {/* Chat Window */}
       <div
@@ -171,7 +148,7 @@ export function ChatAssistant() {
           "fixed bottom-6 right-6 z-50 w-96 max-w-[calc(100vw-3rem)]",
           "bg-card border border-border rounded-2xl shadow-xl",
           "flex flex-col overflow-hidden transition-all duration-300",
-          isOpen ? "h-[500px] opacity-100" : "h-0 opacity-0 pointer-events-none"
+          isOpen ? "h-[min(600px,calc(100dvh-3rem))] opacity-100" : "h-0 opacity-0 pointer-events-none"
         )}
       >
         {/* Header */}
@@ -185,7 +162,7 @@ export function ChatAssistant() {
               <p className="text-xs text-muted-foreground">AI-powered help</p>
             </div>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)}>
+          <Button aria-label="Close shopping assistant" variant="ghost" size="icon" onClick={() => setIsOpen(false)}>
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -208,7 +185,7 @@ export function ChatAssistant() {
                 )}
                 <div
                   className={cn(
-                    "max-w-[80%] rounded-2xl px-4 py-2 text-sm",
+                    "max-w-[85%] min-w-0 rounded-2xl px-4 py-2 text-sm whitespace-pre-wrap break-words",
                     message.role === "user"
                       ? "bg-primary text-primary-foreground"
                       : "bg-muted text-foreground"
@@ -221,6 +198,18 @@ export function ChatAssistant() {
                       <span className="animate-bounce delay-200">.</span>
                     </span>
                   )}
+                  {message.products?.map(product => (
+                    <div key={product.id} className="mt-3 border-t border-border pt-3 space-y-2">
+                      <Link to={`/product/${product.id}`} className="flex gap-2 items-start">
+                        {product.image && <img src={product.image} alt={product.name} className="h-12 w-12 object-contain rounded shrink-0 bg-background" />}
+                        <div className="min-w-0"><p className="text-primary font-medium">{product.name}</p><p>{formatNepaliPrice(product.price)}</p></div>
+                      </Link>
+                      <Button size="sm" variant="outline" disabled={!product.inStock || isLoading} onClick={async () => {
+                        try { await addFreshProduct(product.id); }
+                        catch { setMessages(prev => [...prev, { role: "assistant", content: "That item could not be added. Please try again." }]); }
+                      }}>{product.inStock ? "Add to cart" : "Out of stock"}</Button>
+                    </div>
+                  ))}
                 </div>
                 {message.role === "user" && (
                   <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
@@ -233,25 +222,10 @@ export function ChatAssistant() {
         </ScrollArea>
 
         {/* Input */}
-        {access !== "approved" ? (
-          <div className="p-4 border-t border-border text-sm text-muted-foreground space-y-2">
-            {access === "loading" && <p>Checking access…</p>}
-            {access === "signed-out" && (
-              <p>Please <Link to="/auth" className="text-primary underline">sign in</Link> to chat with Gyal-Zeen.</p>
-            )}
-            {access === "none" && (
-              <>
-                <p>The assistant is available once an admin approves your access.</p>
-                <Button size="sm" onClick={requestAccess} className="gradient-hero text-primary-foreground">Request access</Button>
-              </>
-            )}
-            {access === "pending" && <p>Your request is waiting for admin approval.</p>}
-            {access === "rejected" && <p>Your request wasn't approved. Please contact support for help.</p>}
-          </div>
-        ) : (
         <div className="p-4 border-t border-border">
           <div className="flex gap-2">
             <Input
+              aria-label="Message Gyal-Zeen"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyPress}
@@ -259,6 +233,7 @@ export function ChatAssistant() {
               className="flex-1"
             />
             <Button
+              aria-label="Send message"
               onClick={sendMessage}
               disabled={!input.trim() || isLoading}
               size="icon"
@@ -268,7 +243,6 @@ export function ChatAssistant() {
             </Button>
           </div>
         </div>
-        )}
       </div>
     </>
   );

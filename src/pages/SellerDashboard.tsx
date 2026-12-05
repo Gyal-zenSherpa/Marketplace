@@ -257,24 +257,18 @@ export default function SellerDashboard() {
         if (error) throw error;
         toast({ title: "Product updated successfully" });
       } else {
-        const { error } = await supabase.from("products").insert(productData);
+        const { data: created, error } = await supabase.from("products").insert(productData).select("id").single();
 
         if (error) throw error;
         toast({ title: "Product created successfully" });
 
-        // Notify all users about the new product via email
+        // Email the seller a confirmation with the product's details
         try {
           await supabase.functions.invoke("notify-new-product", {
-            body: {
-              productName: formData.name,
-              productBrand: formData.brand,
-              productCategory: formData.category,
-              productPrice: formData.price,
-              productImage: formData.image,
-            },
+            body: { productId: created.id },
           });
         } catch (emailErr) {
-          console.error("Failed to send new product notification emails:", emailErr);
+          console.error("Failed to send product confirmation email:", emailErr);
         }
       }
 

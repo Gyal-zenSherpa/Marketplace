@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { z } from "npm:zod@3";
+
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 function escapeHtml(str: string): string {
@@ -76,7 +78,18 @@ const handler = async (req: Request): Promise<Response> => {
       return new Response(JSON.stringify({ error: 'Admin access required' }), { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
-    const { orderId, userEmail, userName, status, trackingNumber, estimatedDelivery, shippingAddress }: ShippingUpdateRequest = await req.json();
+    const input = z.object({ orderId: z.string().uuid(), trackingNumber: z.string().max(100).optional(), estimatedDelivery: z.string().max(100).optional() }).safeParse(await req.json().catch(() => null));
+    if (!input.success) return new Response(JSON.stringify({ error: 'Valid order required' }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const { orderId, trackingNumber, estimatedDelivery } = input.data;
+    const { data: order } = await supabaseAdmin.from('orders').select('user_id,status,shipping_address').eq('id',orderId).maybeSingle();
+    if (!order || !['processing','shipped','out_for_delivery','delivered'].includes(order.status)) return new Response(JSON.stringify({ error: 'Shipping update unavailable' }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const { data: recipient } = await supabaseAdmin.auth.admin.getUserById(order.user_id);
+    if (!recipient?.user?.email || !recipient.user.email_confirmed_at) return new Response(JSON.stringify({ error: 'Recipient unavailable' }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const userEmail = recipient.user.email;
+    const address = order.shipping_address || {};
+    const userName = String(address.fullName || 'Valued Customer');
+    const shippingAddress = { fullName: userName, address: String(address.address || ''), city: String(address.city || '') };
+    const status = order.status as ShippingUpdateRequest['status'];
 
     const config = statusConfig[status];
     const safeUserName = escapeHtml(userName || 'Valued Customer');

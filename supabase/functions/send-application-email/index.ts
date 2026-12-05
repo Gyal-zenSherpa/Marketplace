@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { z } from "npm:zod@3";
+
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 // HTML escape helper to prevent injection
@@ -81,9 +83,15 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    const { userId, businessName, status, adminNotes }: ApplicationEmailRequest = await req.json();
-
-    console.log(`Sending ${status} email for user ${userId}, business: ${businessName}`);
+    const input = z.object({ userId: z.string().uuid() }).safeParse(await req.json().catch(() => null));
+    if (!input.success) return new Response(JSON.stringify({ error: 'Valid applicant required' }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const { userId } = input.data;
+    const { data: application } = await supabase.from('seller_applications').select('business_name,status,admin_notes,reviewed_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(1).maybeSingle();
+    if (!application?.reviewed_at || !['approved','rejected'].includes(application.status)) return new Response(JSON.stringify({ error: 'Reviewed application required' }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const businessName = application.business_name;
+    const status = application.status;
+    const adminNotes = application.admin_notes;
+    console.log('Sending reviewed application update');
 
     // Get user email from auth.users
     const { data: userData, error: userError } = await supabase.auth.admin.getUserById(userId);

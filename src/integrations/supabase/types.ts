@@ -1290,6 +1290,28 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      ensure_my_starting_loyalty: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          available_points: number
+          created_at: string
+          current_tier: string | null
+          first_order_bonus_claimed: boolean | null
+          id: string
+          lifetime_points: number
+          pending_points: number
+          signup_bonus_claimed: boolean | null
+          total_points: number
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "user_loyalty"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       get_my_seller_application: {
         Args: Record<PropertyKey, never>
         Returns: {

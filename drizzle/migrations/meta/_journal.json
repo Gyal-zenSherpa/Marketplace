@@ -29,6 +29,13 @@
       "when": 1796373535367,
       "tag": "0003_assistant_access_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796470073232,
+      "tag": "0004_protect_purchase_evidence_and_starting_loyalty",
+      "breakpoints": true
     }
   ]
 }

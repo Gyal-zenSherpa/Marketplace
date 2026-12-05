@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { z } from "npm:zod@3";
+
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 function escapeHtml(str: string): string {
@@ -70,20 +72,30 @@ const handler = async (req: Request): Promise<Response> => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
     const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(userId);
-    if (userError || !userData?.user?.email) {
+    if (userError || !userData?.user?.email || !userData.user.email_confirmed_at) {
       return new Response(JSON.stringify({ error: 'Could not resolve user email' }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
     }
 
     const userEmail = userData.user.email;
     const userName = userData.user.user_metadata?.full_name || 'Valued Customer';
 
-    const {
-      orderId,
-      orderItems,
-      total,
-      shippingAddress,
-      paymentMethod,
-    }: OrderConfirmationRequest = await req.json();
+    const input = z.object({ orderId: z.string().uuid() }).safeParse(await req.json().catch(() => null));
+    if (!input.success) return new Response(JSON.stringify({ error: 'Valid order required' }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const orderId = input.data.orderId;
+    const { data: order, error: orderError } = await supabaseAdmin.from('orders')
+      .select('user_id,total,status,shipping_address,order_items(product_name,quantity,product_price)')
+      .eq('id', orderId).eq('user_id', userId).maybeSingle();
+    if (orderError || !order || order.status === 'cancelled' || !order.order_items?.length) {
+      return new Response(JSON.stringify({ error: 'Order not available' }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const address = order.shipping_address || {};
+    const shippingAddress = {
+      fullName: String(address.fullName || ''), address: String(address.address || ''),
+      city: String(address.city || ''), postalCode: String(address.zipCode || address.postalCode || ''), phone: String(address.phone || ''),
+    };
+    const orderItems: OrderItem[] = order.order_items;
+    const total = Number(order.total);
+    const paymentMethod = String(address.paymentMethod || '');
 
     const itemsHtml = orderItems
       .map(

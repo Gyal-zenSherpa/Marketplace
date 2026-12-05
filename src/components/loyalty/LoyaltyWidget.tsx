@@ -58,19 +58,7 @@ export function LoyaltyWidget() {
       setLoyalty(loyaltyData);
     } else if (!loyaltyError) {
       // Initialize loyalty for new user
-      const { data: newLoyalty } = await supabase
-        .from("user_loyalty")
-        .insert({
-          user_id: user.id,
-          total_points: 100,
-          available_points: 100,
-          pending_points: 0,
-          lifetime_points: 100,
-          current_tier: "Bronze",
-          signup_bonus_claimed: true,
-        })
-        .select()
-        .single();
+      const { data: newLoyalty } = await supabase.rpc("ensure_my_starting_loyalty");
 
       if (newLoyalty) {
         setLoyalty(newLoyalty);

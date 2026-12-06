@@ -264,11 +264,13 @@ export default function SellerDashboard() {
 
         // Email the seller a confirmation with the product's details
         try {
-          await supabase.functions.invoke("notify-new-product", {
+          const { error: mailError } = await supabase.functions.invoke("notify-new-product", {
             body: { productId: created.id },
           });
+          if (mailError) throw mailError;
         } catch (emailErr) {
           console.error("Failed to send product confirmation email:", emailErr);
+          toast({ title: "Product saved, but the confirmation email couldn't be sent" });
         }
       }
 

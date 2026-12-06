@@ -5,5 +5,5 @@
 - [x] Initialize starting loyalty securely once; test normal checkout writes and blocked forgery.
 - [x] Mark seven selected findings fixed; leave all other findings unchanged.
 - [x] Public assistant reports (two): owner confirmed the assistant stays public; both findings left unchanged by owner's choice.
-- [ ] Product broadcast report: awaiting owner approval to restrict existing all-user announcements.
+- [x] New-product emails now go only to the seller who added it (with product details); all-user broadcast removed.
 - [ ] Sign-in lock report: awaiting owner approval to change the existing pre-sign-in lock display/flow.

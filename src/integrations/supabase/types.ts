@@ -1338,6 +1338,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      recompute_order_total: { Args: { p_order_id: string }; Returns: number }
     }
     Enums: {
       app_role: "admin" | "moderator" | "seller" | "user"

@@ -5,3 +5,4 @@
 
 - Transactional email recipients and core content must come from stored orders or reviewed applications, not caller-supplied addresses or statuses, to prevent forged notices.
 - Order purchase evidence is protected by database triggers and starting loyalty is initialized through an owner-scoped idempotent function; client writes cannot invent fulfilled purchases or balances.
+- Order totals are derived in the database from order_items (catalog prices), tax and redeemed points; client totals are ignored so shoppers cannot set their own price.

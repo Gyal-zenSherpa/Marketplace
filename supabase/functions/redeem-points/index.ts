@@ -117,6 +117,9 @@ Deno.serve(async (req) => {
       reference_id: orderId,
     });
 
+    // Re-derive the stored order total (items + tax - redeemed points) on the server
+    await supabaseAdmin.rpc('recompute_order_total', { p_order_id: orderId });
+
     return new Response(JSON.stringify({
       success: true,
       pointsRedeemed: actualRedeem,

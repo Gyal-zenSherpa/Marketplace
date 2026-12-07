@@ -296,17 +296,6 @@ export default function Checkout() {
 
       if (orderError) throw orderError;
 
-      // Deduct loyalty points via secure server-side function
-      if (pointsDiscount > 0) {
-        const { data: redeemResult, error: redeemError } = await supabase.functions.invoke('redeem-points', {
-          body: { orderId: order.id, pointsToRedeem: pointsDiscount },
-        });
-        if (redeemError) {
-          console.error('Points redemption failed:', redeemError);
-          // Non-fatal: order is already placed, log the issue
-        }
-      }
-
       // Upload payment proof if online payment
       let paymentProofUrl: string | null = null;
       if (paymentMethod === "online" && paymentProof) {
@@ -336,6 +325,18 @@ export default function Checkout() {
         .insert(orderItems);
 
       if (itemsError) throw itemsError;
+
+      // Deduct loyalty points via secure server-side function
+      if (pointsDiscount > 0) {
+        const { data: redeemResult, error: redeemError } = await supabase.functions.invoke('redeem-points', {
+          body: { orderId: order.id, pointsToRedeem: pointsDiscount },
+        });
+        if (redeemError) {
+          console.error('Points redemption failed:', redeemError);
+          // Non-fatal: order is already placed, log the issue
+        }
+      }
+
 
       // Create notification for order placed
       await supabase.from("user_notifications").insert({

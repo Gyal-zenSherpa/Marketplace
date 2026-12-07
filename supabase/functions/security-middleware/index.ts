@@ -93,73 +93,10 @@ serve(async (req) => {
     }
 
     switch (action) {
-      case 'check-rate-limit': {
-        const { endpoint, identifier } = data;
-        const rateConfig = RATE_LIMITS[endpoint as keyof typeof RATE_LIMITS] || RATE_LIMITS.api;
-        
-        const windowStart = new Date(Date.now() - rateConfig.windowMs).toISOString();
-        const rateLimitKey = identifier || clientIp;
-
-        const { data: existingEntries, error: fetchError } = await supabase
-          .from('rate_limits')
-          .select('request_count')
-          .eq('identifier', rateLimitKey)
-          .eq('endpoint', endpoint)
-          .gte('window_start', windowStart)
-          .maybeSingle();
-
-        if (fetchError) {
-          console.error('Rate limit fetch error:', fetchError);
-          return new Response(JSON.stringify({ allowed: true }), {
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-
-        if (existingEntries && existingEntries.request_count >= rateConfig.maxRequests) {
-          return new Response(JSON.stringify({ 
-            allowed: false, 
-            retryAfter: Math.ceil(rateConfig.windowMs / 1000),
-            message: 'Too many requests. Please try again later.'
-          }), {
-            status: 429,
-            headers: { 
-              ...corsHeaders, 
-              'Content-Type': 'application/json',
-              'Retry-After': String(Math.ceil(rateConfig.windowMs / 1000))
-            },
-          });
-        }
-
-        if (existingEntries) {
-          try {
-            await supabase
-              .from('rate_limits')
-              .update({ request_count: existingEntries.request_count + 1 })
-              .eq('identifier', rateLimitKey)
-              .eq('endpoint', endpoint);
-          } catch (updateError) {
-            console.error('Rate limit update error:', updateError);
-          }
-        } else {
-          await supabase
-            .from('rate_limits')
-            .insert({
-              identifier: rateLimitKey,
-              endpoint,
-              request_count: 1,
-              window_start: new Date().toISOString(),
-            });
-        }
-
-        return new Response(JSON.stringify({ allowed: true }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-
       case 'track-failed-login': {
         // Pre-auth action: validate that email is provided and use IP-based limiting
         // The endpoint-level rate limit above already prevents abuse
-        const { email, ipAddress } = data;
+        const { email } = data;
 
         if (!email || typeof email !== 'string' || email.length > 255) {
           return new Response(JSON.stringify({ error: 'Invalid email' }), {
@@ -168,7 +105,7 @@ serve(async (req) => {
           });
         }
 
-        const sanitizedEmail = email.toLowerCase().trim();
+        const sanitizedEmail = `${email.toLowerCase().trim()}#${clientIp}`;
 
         const { data: existing } = await supabase
           .from('failed_login_attempts')
@@ -201,7 +138,7 @@ serve(async (req) => {
             .update({
               attempt_count: newCount,
               last_attempt: new Date().toISOString(),
-              ip_address: ipAddress || clientIp,
+              ip_address: clientIp,
               locked_until: lockedUntil,
             })
             .eq('email', sanitizedEmail);
@@ -210,13 +147,12 @@ serve(async (req) => {
             .from('failed_login_attempts')
             .insert({
               email: sanitizedEmail,
-              ip_address: ipAddress || clientIp,
+              ip_address: clientIp,
               attempt_count: 1,
             });
         }
 
         return new Response(JSON.stringify({ 
-          attemptCount: newCount,
           locked: newCount >= lockThreshold,
           lockedUntil,
         }), {
@@ -255,7 +191,7 @@ serve(async (req) => {
         await supabase
           .from('failed_login_attempts')
           .delete()
-          .eq('email', email.toLowerCase().trim());
+          .like('email', `${email.toLowerCase().trim().replace(/[%_\\]/g, '\\$&')}#%`);
 
         return new Response(JSON.stringify({ success: true }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -310,11 +246,11 @@ serve(async (req) => {
           });
         }
 
-        const sanitizedEmail = email.toLowerCase().trim();
+        const sanitizedEmail = `${email.toLowerCase().trim()}#${clientIp}`;
 
         const { data: existing } = await supabase
           .from('failed_login_attempts')
-          .select('locked_until, attempt_count')
+          .select('locked_until')
           .eq('email', sanitizedEmail)
           .maybeSingle();
 

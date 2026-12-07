@@ -7,3 +7,5 @@
 - [x] Public assistant reports (two): owner confirmed the assistant stays public; both findings left unchanged by owner's choice.
 - [x] New-product emails now go only to the seller who added it (with product details); all-user broadcast removed.
 - [ ] Sign-in lock report: awaiting owner approval to change the existing pre-sign-in lock display/flow.
+- [x] Replace Resend key (user saved new key; Resend now accepts it).
+- [ ] Seller product emails to real sellers: blocked until owner verifies a sending domain in Resend (test sender only delivers to the Resend account owner).
